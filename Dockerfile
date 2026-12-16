@@ -2,7 +2,7 @@ FROM alpine:3.17
 MAINTAINER Serhiy Mitrovtsiy <mitrovtsiy@ukr.net>
 
 ARG TARGETPLATFORM
-ARG KUBE_VERSION="v1.37.4"
+ARG KUBE_VERSION="v1.38.0"
 
 COPY entrypoint.sh /entrypoint.sh
 
