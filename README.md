@@ -39,7 +39,11 @@ To use kubectl put this step into your workflow:
     args: get pods
 ```
 
-### Using kubectl ouput
+### Using kubectl output
+Use `redirect-to` to save stdout in an environment variable for later steps in the same job.
+The action masks the output in GitHub Actions logs and removes one final newline if present.
+If kubectl fails, the variable remains unchanged.
+
 ```yaml
   - run: echo "EXPECTED_NAMESPACE=namespace/$NAMESPACE" >> $GITHUB_ENV
   - name: 🛂 Check namespace exists
@@ -73,21 +77,17 @@ Optionally you can switch the [context](https://kubernetes.io/docs/tasks/access-
 | KUBE_CONFIG | string (base64) |
 | KUBE_CONTEXT | string |
 
-### KUBECONFIG file
-Another way to authenticate in the cluster is [HTTP basic auth](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
-  
-For this you need to pass:
-- host (IP only, without protocol)
-- username
-- password
-- cluster CA certificate
+### Credentials or bearer token
+Provide the cluster host without the `https://` prefix and the base64-encoded cluster CA certificate.
+Use either `KUBE_TOKEN` or both `KUBE_USERNAME` and `KUBE_PASSWORD`.
 
 | Variable | Type |
 | --- | --- |
 | KUBE_HOST | string |
 | KUBE_USERNAME | string |
 | KUBE_PASSWORD | string |
-| KUBE_CERTIFICATE | string |
+| KUBE_TOKEN | string |
+| KUBE_CERTIFICATE | string (base64) |
 
 ## Example
 ```yaml
@@ -100,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions-hub/kubectl@master
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
@@ -118,7 +118,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions-hub/kubectl@master
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
@@ -129,12 +129,11 @@ jobs:
 ```
 
 ## Versions
-If you need a specific version of kubectl, make a PR with a specific version number.
-After accepting PR the new release will be created.   
-To use a specific version of kubectl use:
+To pin kubectl to a specific version, check `KUBE_VERSION` in the Dockerfile at the tag or commit you use.
+The `v1.38.0` tag contains kubectl v1.37.4. For kubectl v1.38.0, use the following commit.
 
 ```yaml
-- uses: actions-hub/kubectl@1.14.3
+- uses: actions-hub/kubectl@039ca64c57fbe04720cce8ffbd6c696afa5d340a # kubectl v1.38.0
   env:
     KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
   with:

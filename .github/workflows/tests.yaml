@@ -1,12 +1,12 @@
 name: tests
 
-on: [push]
+on: [push, pull_request]
 
 jobs:
   kustomize:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           echo 'configMapGenerator:
               - name: example
@@ -15,3 +15,75 @@ jobs:
       - uses: ./
         with:
           args: kustomize
+      - uses: ./
+        with:
+          args: kustomize .
+          redirect-to: MANIFEST
+      - name: Check multiline output
+        run: |
+          grep -q 'FOO: Bar' <<< "$MANIFEST"
+          [[ "$MANIFEST" != *$'\n' ]]
+
+  kubectl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t kubectl-test .
+
+      - name: Check credentials and retry after failed setup
+        run: |
+          docker run --rm --network none -i --entrypoint sh kubectl-test -e <<'SH'
+          export KUBE_HOST=example.invalid
+          if /entrypoint.sh config current-context; then
+              exit 1
+          fi
+          test ! -f "$HOME/.kube/config"
+
+          export KUBE_USERNAME="test user" KUBE_PASSWORD="test password *"
+          test "$(/entrypoint.sh config view --raw -o jsonpath='{.users[0].user.password}')" = "$KUBE_PASSWORD"
+          test "$(/entrypoint.sh config view --raw -o jsonpath='{.users[0].user.username}')" = "$KUBE_USERNAME"
+          SH
+
+      - name: Check token, kubeconfig and context selection
+        run: |
+          docker run --rm --network none -i --entrypoint sh kubectl-test -e <<'SH'
+          export KUBE_HOST=example.invalid KUBE_TOKEN=test-token
+          test "$(/entrypoint.sh config view --raw -o jsonpath='{.users[0].user.token}')" = "$KUBE_TOKEN"
+          /entrypoint.sh config set-context "test context" --cluster=default --user=cluster-admin
+
+          unset KUBE_HOST KUBE_TOKEN
+          export KUBE_CONFIG="$(base64 "$HOME/.kube/config")"
+          export HOME="/tmp/test home"
+          if KUBE_CONTEXT=missing /entrypoint.sh config current-context; then
+              exit 1
+          fi
+          test ! -f "$HOME/.kube/config"
+
+          KUBE_CONTEXT="test context" /entrypoint.sh config current-context
+          unset KUBE_CONFIG
+          test "$(/entrypoint.sh 'config current-context')" = "test context"
+          SH
+
+      - name: Check redirects and masking
+        run: |
+          docker run --rm --network none -i --entrypoint sh kubectl-test -e <<'SH'
+          export KUBE_HOST=example.invalid KUBE_TOKEN=test-token
+          /entrypoint.sh config rename-context default "test context%25"
+
+          export dest=RESULT GITHUB_ENV=/tmp/env
+          if /entrypoint.sh config use-context missing; then
+              exit 1
+          fi
+          test ! -e "$GITHUB_ENV"
+
+          test "$(/entrypoint.sh config current-context)" = "::add-mask::test context%2525"
+          test "$(wc -l < "$GITHUB_ENV")" -eq 3
+          test "$(sed -n '2p' "$GITHUB_ENV")" = "test context%25"
+          test "$(head -n 1 "$GITHUB_ENV")" = "RESULT<<$(tail -n 1 "$GITHUB_ENV")"
+
+          /entrypoint.sh config view -o jsonpath='{.current-context}'
+          test "$(sed -n '5p' "$GITHUB_ENV")" = "test context%25"
+          test "$(wc -l < "$GITHUB_ENV")" -eq 6
+          SH
