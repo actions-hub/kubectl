@@ -78,6 +78,7 @@ jobs:
           git commit -m "updated kubectl to $SDK_VERSION"
           git push
           echo ::set-output name=tag::$SDK_VERSION
+          echo ::set-output name=sha::$(git rev-parse HEAD)
 
       - name: Create new release
         if: success() && steps.modify.outputs.tag != '0'
@@ -87,5 +88,6 @@ jobs:
         with:
           tag_name: ${{ steps.modify.outputs.tag }}
           release_name: ${{ steps.modify.outputs.tag }}
+          commitish: ${{ steps.modify.outputs.sha }}
           draft: false
           prerelease: false
